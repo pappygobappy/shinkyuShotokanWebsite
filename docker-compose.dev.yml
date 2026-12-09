@@ -1,0 +1,19 @@
+# Local dev database. The ${...} values are interpolated from .env in the
+# project root (compose's default env file) — copy .env.example to start.
+# Note: env_file: would inject vars into the container only; it does NOT
+# feed ${...} interpolation, so don't use it for credentials here.
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    ports:
+      - "${DB_PORT}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+volumes:
+  pgdata:

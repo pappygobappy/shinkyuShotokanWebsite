@@ -349,8 +349,8 @@ App `shinkyu-shotokan-website`, region `sjc`. Postgres is a separate Fly app ove
 
 ### Local Development
 
-1. The app loads `.env` via godotenv (fatals if `DB_HOST`, `DB_NAME`, or `DB_PASSWORD` missing). Copy `.env.example` → `.env`. Note: `docker-compose.dev.yml` reads credentials from `.env.local` — keep DB settings consistent between the two files
-2. `docker compose -f docker-compose.dev.yml up -d` (postgres:16-alpine, port from `DB_PORT`)
+1. Copy `.env.example` → `.env` and fill in real values — one file configures both the app (godotenv; fatals if `DB_HOST`, `DB_NAME`, or `DB_PASSWORD` missing) and compose (docker-compose reads `.env` automatically for `${...}` interpolation). Gotcha: `env_file:` in a compose file injects variables into the *container* but does NOT feed `${...}` interpolation — don't use it for credentials
+2. `docker compose -f docker-compose.dev.yml up -d` — postgres:16-alpine, port from `DB_PORT` (podman: `podman compose` works the same way)
 3. `go run main.go` — AutoMigrate + seeding happen automatically on startup
 
 ---
