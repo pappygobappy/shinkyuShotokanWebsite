@@ -498,7 +498,7 @@ go vet ./...
 | App entry point | `main.go` |
 | Route registration | `routes/*.go` |
 | HTTP handlers | `handlers/*.go` |
-| Business logic | `services/auth/*.go`, `services/emailService.go` |
+| Business logic | `services/auth/*.go`, `services/password/`, `services/passwordreset/` |
 | Database queries | `queries/*.go` |
 | Data models | `models/*.go` |
 | Middleware | `middleware/requireAuth.go` |

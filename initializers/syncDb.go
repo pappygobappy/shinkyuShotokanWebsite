@@ -29,8 +29,11 @@ func init() {
 		log.Printf("Using working directory-based path: %s", seedDir)
 	}
 
+	// Import must stay side-effect safe: test binaries import this package
+	// from package directories that have no seeds folder. SyncDb reports a
+	// missing seed directory when it actually runs.
 	if _, err := os.Stat(seedDir); err != nil {
-		log.Fatalf("Seed directory not found at %s", seedDir)
+		log.Printf("Seed directory not found at %s", seedDir)
 	}
 }
 
@@ -84,6 +87,10 @@ type CarouselImageJSON struct {
 }
 
 func SyncDb() {
+	if _, err := os.Stat(seedDir); err != nil {
+		log.Fatalf("Seed directory not found at %s", seedDir)
+	}
+
 	DB.AutoMigrate(
 		&models.Location{},
 		&models.Class{},

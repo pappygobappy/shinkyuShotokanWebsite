@@ -9,14 +9,11 @@ import (
 
 	"shinkyuShotokan/initializers"
 	"shinkyuShotokan/models"
+	"shinkyuShotokan/services/password"
 	"shinkyuShotokan/utils"
 
 	"github.com/golang-jwt/jwt/v5"
-	passwordValidator "github.com/wagslane/go-password-validator"
-	"golang.org/x/crypto/bcrypt"
 )
-
-const minEntropyBits float64 = 60
 
 type SignupInput struct {
 	FirstName       string `json:"first_name"`
@@ -45,9 +42,8 @@ func Signup(input SignupInput) (*SignupResult, *utils.AppError) {
 		return nil, &utils.AppError{Code: 422, Message: "Invalid email format"}
 	}
 
-	// 3. Validate password strength
-	passValErr := passwordValidator.Validate(input.Password, minEntropyBits)
-	if passValErr != nil {
+	// 3. Validate password strength (policy lives in the password module)
+	if err := password.Validate(input.Password); err != nil {
 		return nil, &utils.AppError{Code: 422, Message: "Password is not strong enough"}
 	}
 
@@ -59,7 +55,7 @@ func Signup(input SignupInput) (*SignupResult, *utils.AppError) {
 	}
 
 	// 5. Hash password
-	hash, err := bcrypt.GenerateFromPassword([]byte(input.Password), 10)
+	hash, err := password.Hash(input.Password)
 	if err != nil {
 		log.Printf("Failed to hash password for email %s: %v", input.Email, err)
 		return nil, &utils.AppError{Code: 500, Message: "Failed to create account"}
@@ -70,7 +66,7 @@ func Signup(input SignupInput) (*SignupResult, *utils.AppError) {
 		FirstName:    input.FirstName,
 		LastName:     input.LastName,
 		Email:        input.Email,
-		PasswordHash: string(hash),
+		PasswordHash: hash,
 		Type:         models.AdminUser, // Default to admin for now (first user becomes owner in syncDb)
 	}
 

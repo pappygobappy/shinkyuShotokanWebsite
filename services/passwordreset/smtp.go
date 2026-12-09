@@ -1,4 +1,4 @@
-package services
+package passwordreset
 
 import (
 	"fmt"
@@ -8,7 +8,14 @@ import (
 	"strings"
 )
 
-func SendPasswordResetEmail(toEmail, resetURL string) error {
+// SMTPMailer delivers reset emails over SMTP. It is the production adapter
+// for the Mailer seam; configuration comes from environment variables read
+// at send time (SMTP_HOST, SMTP_PORT, SMTP_USERNAME, SMTP_PASSWORD,
+// SMTP_FROM).
+type SMTPMailer struct{}
+
+// SendPasswordReset sends the reset link email via SMTP.
+func (SMTPMailer) SendPasswordReset(toEmail, resetURL string) error {
 	host := os.Getenv("SMTP_HOST")
 	if host == "" {
 		host = "smtp.gmail.com"
@@ -48,8 +55,8 @@ func SendPasswordResetEmail(toEmail, resetURL string) error {
 
 	body := fmt.Sprintf(
 		"We received a request to reset the password for your Shinkyu Shotokan account.\n\n"+
-		"Reset your password using the link below (valid for one hour):\n%s\n\n"+
-		"If you did not request a password reset, you can ignore this email.\n",
+			"Reset your password using the link below (valid for one hour):\n%s\n\n"+
+			"If you did not request a password reset, you can ignore this email.\n",
 		resetURL,
 	)
 	message := strings.Join(headers, "\r\n") + "\r\n\r\n" + body

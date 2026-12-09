@@ -1,15 +1,14 @@
 package queries
 
 import (
-	"fmt"
 	"log"
-	"shinkyuShotokan/initializers"
-	"shinkyuShotokan/models"
-	"shinkyuShotokan/services"
 	"time"
 
-	"github.com/gofiber/fiber/v2"
+	"shinkyuShotokan/initializers"
+	"shinkyuShotokan/models"
+
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 func GetUsers() []models.User {
@@ -39,27 +38,46 @@ func GetUserByEmail(email string) models.User {
 	return user
 }
 
-func CreatePasswordResetToken(user models.User, c *fiber.Ctx) models.PasswordResetToken {
-	token := uuid.NewString()
-	initializers.DB.Where("user_id = ?", user.ID).Delete(&models.PasswordResetToken{})
+// CreatePasswordResetToken deletes the user's outstanding reset tokens and
+// creates a new one valid for one hour. Email delivery is not this layer's
+// job; callers decide what to do with the returned token.
+func CreatePasswordResetToken(userID uint) (models.PasswordResetToken, error) {
+	initializers.DB.Where("user_id = ?", userID).Delete(&models.PasswordResetToken{})
 	reset := models.PasswordResetToken{
-		UserID:    user.ID,
-		Token:     token,
+		UserID:    userID,
+		Token:     uuid.NewString(),
 		ExpiresAt: time.Now().Add(time.Hour),
 	}
 	if err := initializers.DB.Create(&reset).Error; err != nil {
-		log.Println("failed to create password reset token", err)
-	} else {
-		resetURL := fmt.Sprintf("%s/reset-password/%s", c.BaseURL(), token)
-		if err := services.SendPasswordResetEmail(user.Email, resetURL); err != nil {
-			log.Println("failed to send password reset email", err)
-		}
+		return models.PasswordResetToken{}, err
 	}
-	return reset
+	return reset, nil
 }
 
 func GetPasswordResetToken(token string) models.PasswordResetToken {
 	var reset models.PasswordResetToken
 	initializers.DB.Where("token = ?", token).First(&reset)
 	return reset
+}
+
+// CompletePasswordReset atomically sets the user's new password hash, marks
+// the reset token used, and removes the user's other outstanding tokens so
+// the single-use guarantee holds even if one statement fails.
+func CompletePasswordReset(userID uint, token, hash string) error {
+	return initializers.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&models.User{}).
+			Where("id = ?", userID).
+			Update("password_hash", hash).Error; err != nil {
+			return err
+		}
+
+		if err := tx.Model(&models.PasswordResetToken{}).
+			Where("token = ?", token).
+			Update("used_at", time.Now()).Error; err != nil {
+			return err
+		}
+
+		return tx.Where("user_id = ? AND token <> ?", userID, token).
+			Delete(&models.PasswordResetToken{}).Error
+	})
 }

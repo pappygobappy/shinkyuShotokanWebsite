@@ -5,13 +5,11 @@ import (
 
 	"shinkyuShotokan/initializers"
 	"shinkyuShotokan/models"
+	"shinkyuShotokan/services/password"
 
 	"github.com/gofiber/fiber/v2"
-	passwordValidator "github.com/wagslane/go-password-validator"
 	"golang.org/x/crypto/bcrypt"
 )
-
-const minEntropyBits float64 = 60
 
 // DEPRECATED: All authentication handlers moved to auth.go
 // This file now only contains ChangePassword and UserProfileEdit functions
@@ -48,8 +46,7 @@ func ChangePasswordPost(c *fiber.Ctx) error {
 		})
 	}
 
-	passValErr := passwordValidator.Validate(body.NewPassword, minEntropyBits)
-	if passValErr != nil {
+	if err := password.Validate(body.NewPassword); err != nil {
 		return c.Render("change_password", fiber.Map{
 			"error": "Password is not strong enough.",
 		})
@@ -63,13 +60,13 @@ func ChangePasswordPost(c *fiber.Ctx) error {
 		})
 	}
 
-	hash, err := bcrypt.GenerateFromPassword([]byte(body.NewPassword), 10)
+	hash, err := password.Hash(body.NewPassword)
 	if err != nil {
 		log.Panic("Failed to hash password", err)
 		return err
 	}
 
-	user.PasswordHash = string(hash)
+	user.PasswordHash = hash
 	initializers.DB.Save(&user)
 
 	c.Locals("message", "Successfully reset Password!")
