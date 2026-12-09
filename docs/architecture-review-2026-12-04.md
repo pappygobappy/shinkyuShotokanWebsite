@@ -1,7 +1,7 @@
 # Architecture review — shinkyuShotokanWebsite
 
 **Original review:** December 4, 2026 · ~5,100 lines of Go · zero test files at the time · no GLOSSARY.md or ADRs yet
-**Status update:** December 8, 2026 — implementation status verified against the working tree (see each candidate below).
+**Status update:** December 9, 2026 — candidate 2 committed & pushed; CI deploy gate added; post-review work logged under Additional items.
 
 > Converted from `architecture-review-20261204-123658.html`. The original claims were fact-checked on Dec 8: line counts, dead-code findings, and call-site numbers all held up (within snapshot drift).
 
@@ -9,7 +9,7 @@
 
 | Badge | Meaning |
 |---|---|
-| ✅ Done | Implemented and verified in the working tree (commit pending) |
+| ✅ Done | Implemented, tested, committed & pushed |
 | 🟡 Partially started | Some of the work landed; the rest is backlog |
 | ⬜ Backlog | Not started |
 
@@ -19,7 +19,7 @@
 
 **Candidate 2 — Rebuild password reset as one deep module.** Smallest scope, densest friction fix: it deletes dead code, reverses the query→Fiber/SMTP inversion, collapses four copies of the password policy into one, and makes the flow testable through a single interface — all without touching the other 41 handler DB call sites. Do candidate 7 first as a free warm-up; treat candidate 1 (the database seam) as the strategic follow-on, applied domain by domain once this pattern is proven.
 
-**Update (Dec 8):** Candidate 2 is implemented in the working tree and verified — see below. Candidate 7 was skipped (still backlog); candidate 5 got a partial fix along the way.
+**Update (Dec 9):** Candidate 2 is committed (`3b3d0f5`) and pushed, with the event.go `%%` bug fix split into its own commit (`1601d65`). Candidate 7 was skipped (still backlog); candidate 5 got a partial fix along the way. Work done since the original review lives under **Additional items** below.
 
 ---
 
@@ -54,7 +54,7 @@ flowchart TB
 
 ---
 
-## 2 · Rebuild password reset as one deep module ✅ Done (uncommitted, verified Dec 8)
+## 2 · Rebuild password reset as one deep module ✅ Done (committed `3b3d0f5`, pushed)
 
 *Confidence: Strong · in-process*
 `services/auth/passwordReset.go` (dead, now deleted) · `handlers/auth.go:154–236` (live clone, now removed) · `queries/userQueries.go:42–59` · `services/emailService.go` (deleted) · `handlers/userHandler.go`
@@ -102,11 +102,11 @@ Every requirement of this card is met:
 
 1. **Atomic reset.** `CompletePasswordReset` wraps password update + token mark-used + sibling cleanup in a single GORM transaction. The old handler did three non-atomic writes — a crash between them could leave a used token still valid or a password changed without invalidation.
 2. **Import-safe initializers (partial candidate 5).** `syncDb.go`'s `init()` no longer calls `log.Fatalf` on a missing seed directory; the fatal moved into `SyncDb()` itself, so test binaries can import the package safely.
-3. **Unrelated drive-by bug fix.** `handlers/event.go:503` — `height="70%"` → `height="70%%"` inside an `fmt.Sprintf` template. The unescaped `%` was being parsed as a format verb, corrupting the tournament registration link's SVG and shifting positional date arguments. This was a live rendering bug; it deserves its own line in the commit message (or its own commit).
+3. **Unrelated drive-by bug fix.** `handlers/event.go:503` — `height="70%"` → `height="70%%"` inside an `fmt.Sprintf` template. The unescaped `%` was being parsed as a format verb, corrupting the tournament registration link's SVG and shifting positional date arguments. This was a live rendering bug; it was split into its own commit (`1601d65`) so it stays bisectable and revertible independently of the auth refactor.
 
 **Remaining notes:**
 
-- Work is **uncommitted**. Commit before anything else touches this tree.
+- Landed as `3b3d0f5` (refactor) + `1601d65` (event.go fix); pushed to main. Production deploy still pending — deploys are now manual via workflow_dispatch (see Additional items, A).
 - `Module.Request` intentionally swallows token-creation and email-send failures (logs only, returns nil) to prevent enumeration — operationally, an SMTP misconfiguration will look like success to users and surface only in logs. Acceptable trade-off; documented in the code comment.
 - Handler-level tests don't exist yet, but the handler closures are now thin parse-and-render wrappers over tested module calls.
 
@@ -223,13 +223,51 @@ Every requirement of this card is met:
 
 ---
 
+## Additional items (Dec 8–9, post-review)
+
+Work identified during implementation review and follow-up discussion that wasn't in the original seven candidates.
+
+### A · CI deploy gate ✅ Done (`d72c54c`)
+
+`.github/workflows/fly.yml` replaced auto-deploy-on-push with a gated flow: push to main and pull requests run `go vet` + tests only; production deploys happen exclusively via manual **Run workflow** (workflow_dispatch), where the deploy job `needs:` the test job — Fly only ever sees green code. Go version tracks `go.mod`; deploy keeps its concurrency group. Rollback stays on Fly's side (`fly releases` / `fly rollback`).
+
+### B · Audit `htmlRender` for XSS ⬜ Backlog
+
+`main.go:46-48` registers an `htmlRender` template function that returns raw `template.HTML` with zero escaping. Verified usage: `templates/navbar.html:16` and `hamburger_menu.html:17` pipe `.Name` through it. If nav item names are ever admin-editable, that's a stored-XSS vector into every page. Audit where those names come from; if they're seed-only, document the constraint so it stays true.
+
+### C · Be deliberate about AutoMigrate in production ⬜ Backlog (overlaps candidate 5)
+
+`syncDb.go` runs AutoMigrate across ~14 models on **every startup** against the production database. GORM's AutoMigrate adds columns and indexes but won't safely handle renames, type changes, or constraint changes — with no rollback path. At minimum: document which schema changes are safe vs. require manual SQL; ideally move to numbered migration files once the schema stabilizes. Fold into candidate 5's migration/seeding split when that happens.
+
+### D · Housekeeping 🟡 Partially started
+
+- ✅ `.DS_Store` / `public/.DS_Store` untracked and ignored (`fa5bf4c`).
+- ⬜ **gofmt gate:** 6 files are not gofmt-clean as of Dec 9 — `handlers/gear.go`, `initializers/connectToDb.go`, `models/GearItem.go`, `queries/classSessionQueries.go`, `queries/gearItemQueries.go`, `services/filesService.go` (the last is deleted by candidate 7 anyway). Decide: fix-then-gate, or skip.
+- ⬜ **`-race` in CI tests:** AGENTS.md documents `go test ./... -race` as the standard command; the suite is tiny so cost is negligible. Undecided.
+- ⬜ **Ignored listen error:** `main.go:115` ignores `app.Listen`'s error return — a failed bind exits silently with no log. One-line fix.
+
+### E · Decide the testing strategy for DB-touching code ⬜ Decision pending (informs candidate 1)
+
+The passwordreset tests proved in-memory SQLite (`glebarez/sqlite`) through **real query code** works well here, sidestepping fake-adapter drift (fakes passing tests while production SQL breaks). Standardize on test-DB before candidate 1 proceeds — it makes the database seam smaller ("move DB access behind interfaces for testability") rather than "build fake adapters per domain."
+
+### F · Dependency vulnerability triage 🟡 In progress
+
+Dependabot flagged 38 alerts at first scan (7 critical). Progress:
+
+- ✅ **Go production deps fixed** (`4470ed6`): `golang.org/x/crypto` v0.45.0 → v0.60.0 (2 critical + 3 medium), `github.com/klauspost/compress` → v1.20.5 (1 high). Tests pass, vet clean.
+- ✅ **npm reduced from 32 alerts to 2 moderate** via `npm audit fix` within current majors. The remaining 2 (`glob`, `minimatch`) need breaking major bumps; accepted as dev-only build tools that never ship to production. CSS build verified after updates.
+- ⬜ **Dependabot re-scan shows ~30 open alerts (3 critical, 14 high)** — the count shifted after dependency updates surfaced advisories elsewhere in the tree. Triage the criticals: check whether each is reachable from actual usage; update or dismiss with reason.
+
+---
+
 ## Suggested order from here
 
-1. **Commit candidate 2** (with the event.go `%%` fix called out in the message, or split into its own commit).
-2. **Candidate 7** — still the cheapest win; ~30 minutes of deletions.
-3. **Candidate 5 remainder** — the import-safety half is done; the migration/seeding split is next time the schema work comes up.
-4. **Candidates 3/4** when touching calendar or event code for other reasons.
-5. **Candidate 1** strategically, domain by domain — and decide first whether repository interfaces or test-DB-backed queries (the approach candidate 2 proved out) fit this codebase better.
+1. **Triage the 3 critical Dependabot alerts** (item F) — most urgent open security work.
+2. **Candidate 7** — still the cheapest win; ~30 minutes of deletions (also clears one unformatted file).
+3. **Item B (`htmlRender` XSS audit)** — small scope, real security question.
+4. **Candidate 5 remainder + item C** — migration/seeding split next time schema work comes up.
+5. **Candidates 3/4** when touching calendar or event code for other reasons.
+6. **Candidate 1** strategically, domain by domain — after the testing-strategy decision (item E) is recorded.
 
 ---
 
