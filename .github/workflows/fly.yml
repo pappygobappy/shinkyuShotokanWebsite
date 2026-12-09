@@ -1,13 +1,29 @@
-name: Fly Deploy
+name: Deploy
+
 on:
   push:
-    branches:
-      - main    # change to main if needed
+    branches: [main]   # tests only — early feedback on main, nothing deploys
+  pull_request:        # tests only — gates PRs as the team grows
+  workflow_dispatch:   # manual run from Actions UI — tests, then deploy if green
+
 jobs:
-  deploy:
-    name: Deploy app
+  test:
+    name: Test
     runs-on: ubuntu-latest
-    concurrency: deploy-group    # optional: ensure only one action runs at a time
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod   # tracks the Go version from go.mod, no drift
+      - run: go vet ./...
+      - run: go test ./...
+
+  deploy:
+    name: Deploy to Fly
+    needs: test
+    if: github.event_name == 'workflow_dispatch'   # manual runs only
+    runs-on: ubuntu-latest
+    concurrency: deploy-group
     steps:
       - uses: actions/checkout@v4
       - uses: superfly/flyctl-actions/setup-flyctl@master
