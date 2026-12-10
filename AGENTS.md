@@ -321,17 +321,17 @@ Common causes: `HMAC_SECRET` unset/mismatched between environments; cookie issue
 
 ## Testing & Commands
 
-**Existing tests**: `services/passwordreset/passwordreset_test.go` and `services/password/password_test.go`. They exercise **real query code against in-memory SQLite** (`github.com/glebarez/sqlite`) rather than hand-written fake adapters — this avoids adapter-drift (fakes passing while production SQL breaks) and is the sanctioned strategy for DB-touching tests. Follow it.
+**Existing tests**: `services/passwordreset/passwordreset_test.go`, `services/password/password_test.go`, and `handlers/auth_test.go`. The two service tests exercise **real query code against in-memory SQLite** (`github.com/glebarez/sqlite`) rather than hand-written fake adapters — this avoids adapter-drift (fakes passing while production SQL breaks) and is the sanctioned strategy for DB-touching tests. Follow it.
 
 Priority: services (pure logic) → queries (in-memory SQLite) → handlers (fiber `test.Ctx`, last). Test files colocate with their package.
 
-**CI**: `.github/workflows/fly.yml` runs `go vet ./...` and `go test ./...` on every push to main and PR. Deploys happen **only** via manual workflow dispatch, gated on green tests. Keep the suite fast and passing.
+**CI**: `.github/workflows/fly.yml` runs a gofmt check (`git ls-files '*.go' | xargs gofmt -l` must be empty), `go vet ./...`, and `go test ./... -race` on every push to main and PR. Deploys happen **only** via manual workflow dispatch, gated on green tests. Keep the suite fast and passing; run `gofmt -w` before committing — unformatted files fail the build.
 
 ```bash
-go run main.go    # dev server (auto-migrates and seeds)
-go test ./...     # what CI runs; add -race locally, suite is tiny
-gofmt -w .        # format
-go vet ./...      # static analysis (CI gate)
+go run main.go             # dev server (auto-migrates and seeds)
+go test ./... -race        # matches CI exactly; suite is tiny
+gofmt -l $(git ls-files '*.go')   # same check as the CI gate; gofmt -w to fix
+go vet ./...               # static analysis (CI gate)
 npx tailwindcss -i ./src/input.css -o ./public/css/main.css   # rebuild CSS
 ```
 

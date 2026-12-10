@@ -1,7 +1,7 @@
 # Architecture review — shinkyuShotokanWebsite
 
 **Original review:** December 4, 2026 · ~5,100 lines of Go · zero test files at the time · no GLOSSARY.md or ADRs yet
-**Status update:** December 9, 2026 — candidate 2 committed & pushed; CI deploy gate added; dependency triage done (item F); **candidate 7 deleted**; post-review work logged under Additional items.
+**Status update:** December 9, 2026 — candidate 2 committed & pushed; CI deploy gate added; dependency triage done (item F); **candidate 7 deleted**; **housekeeping closed (item D)**; post-review work logged under Additional items.
 
 > Converted from `architecture-review-20261204-123658.html`. The original claims were fact-checked on Dec 8: line counts, dead-code findings, and call-site numbers all held up (within snapshot drift).
 
@@ -251,12 +251,12 @@ Work identified during implementation review and follow-up discussion that wasn'
 
 `syncDb.go` runs AutoMigrate across ~14 models on **every startup** against the production database. GORM's AutoMigrate adds columns and indexes but won't safely handle renames, type changes, or constraint changes — with no rollback path. At minimum: document which schema changes are safe vs. require manual SQL; ideally move to numbered migration files once the schema stabilizes. Fold into candidate 5's migration/seeding split when that happens.
 
-### D · Housekeeping 🟡 Partially started
+### D · Housekeeping ✅ Done (Dec 9)
 
 - ✅ `.DS_Store` / `public/.DS_Store` untracked and ignored (`fa5bf4c`).
-- ⬜ **gofmt gate:** still 6 files not gofmt-clean as of Dec 9 — `handlers/gear.go`, `initializers/connectToDb.go`, `models/GearItem.go`, `queries/classSessionQueries.go`, `queries/gearItemQueries.go`, plus `handlers/auth_test.go` (added after the original review; `services/filesService.go` dropped off this list when candidate 7 deleted it). Decide: fix-then-gate, or skip.
-- ⬜ **`-race` in CI tests:** AGENTS.md documents `go test ./... -race` as the standard command; the suite is tiny so cost is negligible. Undecided.
-- ⬜ **Ignored listen error:** `main.go:115` ignores `app.Listen`'s error return — a failed bind exits silently with no log. One-line fix.
+- ✅ **gofmt gate — resolved as fix-then-gate.** All six remaining unformatted files made clean (`b3cbe91`; formatting-only, zero behavior change), then a CI step fails the build listing any unformatted tracked `.go` file (`2e5e759`). The gate uses `git ls-files | xargs gofmt -l`, so local artifacts like `.worktrees/` never matter on checkout.
+- ✅ **`-race` in CI** — adopted (`2e5e759`). Suite is three packages (~3s), race cost negligible; full `-race` run verified locally before wiring it in. AGENTS.md's "standard command" note now matches what CI actually runs.
+- ✅ **Ignored listen error** — `app.Listen`'s return is now checked and `log.Fatalf`s with the port and cause (`d55c8ef`), matching how `ConnectToDb` reports startup failures. A failed bind no longer exits silently.
 
 ### E · Decide the testing strategy for DB-touching code ⬜ Decision pending (informs candidate 1)
 
