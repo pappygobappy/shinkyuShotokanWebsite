@@ -11,7 +11,6 @@ import (
 )
 
 var Tabs []structs.Tab
-var Events []structs.Event
 var Classes []models.Class
 var Locations map[string]models.Location
 var TZ *time.Location
@@ -56,13 +55,6 @@ func Init() {
 			Color: "blue",
 			Class: "Adult",
 		},
-	}
-
-	Events = []structs.Event{
-		{Title: "Promotional", PictureUrl: "/assets/image_carousel/PXL_20221114_013356064.MP.jpg", Alt: "Promotional", Description: "Belt Testing Coming Up fast! Practice Hard!"},
-		{Title: "Promotional", PictureUrl: "/assets/image_carousel/PXL_20221114_013356064.MP.jpg", Alt: "Promotional", Description: "Belt Testing Coming Up fast! Practice Hard!"},
-		{Title: "Promotional", PictureUrl: "/assets/image_carousel/PXL_20221114_013356064.MP.jpg", Alt: "Promotional", Description: "Belt Testing Coming Up fast! Practice Hard!"},
-		{Title: "Promotional", PictureUrl: "/assets/image_carousel/PXL_20221114_013356064.MP.jpg", Alt: "Promotional", Description: "Belt Testing Coming Up fast! Practice Hard!"},
 	}
 
 	Classes = queries.GetClasses()

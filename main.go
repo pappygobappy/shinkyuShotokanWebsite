@@ -17,14 +17,12 @@ import (
 	"github.com/gofiber/template/html/v2"
 )
 
-var MainCache *cache.MemoryCache
-
 func init() {
 	initializers.LoadEnvVariables()
 	initializers.ConnectToDb()
 	initializers.SyncDb()
-	MainCache = cache.New(5 * time.Minute)
-	queries.InitCache(MainCache)
+	appCache := cache.New(5 * time.Minute)
+	queries.InitCache(appCache)
 	utils.Init()
 }
 

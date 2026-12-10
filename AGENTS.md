@@ -210,7 +210,7 @@ npx tailwindcss -i ./src/input.css -o ./public/css/main.css
 - Fiber serves uploads via `app.Static("/upload", os.Getenv("UPLOAD_DIR"))`; static assets in `public/` are served at `/public` and **copied into the Docker image** (not embedded in the binary)
 - Store relative paths in the DB: `/assets/image_carousel/homepage1.jpg`, not absolute filesystem paths
 
-**⚠️ `services/filesService.go` is dead code** — identical branches, zero callers, slated for deletion (candidate 7). Don't use or extend it; look at how `handlers/event.go` and the carousel/instructor upload handlers actually write files.
+Uploads are written inline by each handler (`os.MkdirAll` + `c.SaveFile` against `UPLOAD_DIR` — see `handlers/event.go`, `handlers/instructors.go`, `handlers/admin.go`). There is no shared files helper; centralizing this is architecture candidate 4's job. The old dead `services/filesService.go` was deleted (candidate 7, Dec 9 2026).
 
 ---
 

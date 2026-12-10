@@ -15,12 +15,6 @@ import (
 	"github.com/gofiber/fiber/v2"
 )
 
-type CalendarDay struct {
-	Day               time.Time
-	NotInCurrentMonth bool
-	Events            []structs.CalendarItem
-}
-
 func Calendar(c *fiber.Ctx) error {
 	calendarPage := structs.Page{PageName: "Calendar", Tabs: utils.CurrentTabs(), Classes: utils.Classes}
 
