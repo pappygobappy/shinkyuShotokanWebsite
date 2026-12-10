@@ -1,7 +1,7 @@
 # Architecture review — shinkyuShotokanWebsite
 
 **Original review:** December 4, 2026 · ~5,100 lines of Go · zero test files at the time · no GLOSSARY.md or ADRs yet
-**Status update:** December 9, 2026 — candidate 2 committed & pushed; CI deploy gate added; post-review work logged under Additional items.
+**Status update:** December 9, 2026 — candidate 2 committed & pushed; CI deploy gate added; dependency triage done (item F); **candidate 7 deleted**; post-review work logged under Additional items.
 
 > Converted from `architecture-review-20261204-123658.html`. The original claims were fact-checked on Dec 8: line counts, dead-code findings, and call-site numbers all held up (within snapshot drift).
 
@@ -135,15 +135,15 @@ Every requirement of this card is met:
 ## 4 · Give event content a home ⬜ Backlog
 
 *Confidence: Worth exploring · local-substitutable*
-`handlers/event.go` (561 lines) · `models/Event.go` · `services/filesService.go` (dead — still present, see candidate 7)
+`handlers/event.go` (561 lines) · `models/Event.go` (`filesService` was deleted by candidate 7; upload paths are now handler-local debt)
 
 **Before — one handler fans out into everything.** `StartAddEvent` (165 lines) does Sprintf template merge with positional args, tournament number + ordinal suffixes, `createEventIcs` → disk write with unsanitized filename, photo walk ×2 directories, and inline upload reading `os.Getenv("UPLOAD_DIR")` 16×. ICS generation duplicates `models.Event.SafeDescription`.
 
-**After — call-graph collapse.** Handler parses → responds. One Event Content module absorbs template merge · tournament numbering · ICS generation · photo discovery · upload paths behind a small interface — one sanitization rule, one TZ path. `filesService` becomes the real upload adapter or gets deleted.
+**After — call-graph collapse.** Handler parses → responds. One Event Content module absorbs template merge · tournament numbering · ICS generation · photo discovery · upload paths behind a small interface — one sanitization rule, one TZ path. (`filesService` no longer exists as an option — candidate 7 deleted it; uploads are handler-local.)
 
 **Problem.** Template merging, tournament numbering, ICS generation, HTML stripping (duplicated with `models.Event.SafeDescription`), and photo walking all live in the handler file; uploads read `UPLOAD_DIR` from env 16 times.
 
-**Solution.** One event content module absorbs merging, ICS generation, and photo discovery behind a small interface; filesService becomes the real upload adapter or gets deleted.
+**Solution.** One event content module absorbs merging, ICS generation, and photo discovery behind a small interface; uploads get one owner instead of ~6 inline copies (filesService was already deleted by candidate 7).
 
 - sanitization rule lives once
 - photo walk testable with temp dir
@@ -196,12 +196,12 @@ Every requirement of this card is met:
 
 ---
 
-## 7 · Delete what fails the deletion test ⬜ Backlog (not started)
+## 7 · Delete what fails the deletion test ✅ Done (Dec 9)
 
 *Confidence: Strong · in-process*
 `services/filesService.go` · `utils/globals.go` (Events) · `queries/classPeriodQueries.go:9` · `handlers/calendar.go:18–22` · `main.go:20`
 
-**Before — surface area that earns nothing.** Verified Dec 8 — all still present:
+**Before — surface area that earns nothing.** Verified Dec 8, re-verified Dec 9 before deleting — all findings held:
 
 | Item | Finding |
 |---|---|
@@ -220,6 +220,18 @@ Every requirement of this card is met:
 - less surface to learn
 - no phantom implementations
 - free warm-up before bigger refactors
+
+### Verification results (Dec 9)
+
+| Item | Status | Detail |
+|---|---|---|
+| `services/filesService.go` | ✅ deleted | Identical branches confirmed; zero callers (all upload sites call `os.MkdirAll`/`c.SaveFile` directly). File removed. |
+| `utils.Events` | ✅ deleted | Global declaration and its 4-entry placeholder assignment removed from `globals.go`. Also removed **`structs/Event.go`** — deleting its only consumer orphaned the type (the deletion test applied one level deeper). Zero template or handler references existed. |
+| `GetClassPeriodByName` | ✅ deleted | Definition-only confirmed; removed from `classPeriodQueries.go`. Its sibling `GetClassPeriodById` stays (one live caller in `CalendarItemView`). |
+| handlers `CalendarDay` | ✅ deleted | The local struct was fully shadowed: every use site already referenced the qualified `structs.CalendarDay`. Type declaration removed from `calendar.go`. |
+| `main.MainCache` | ✅ made local | Package global replaced with a local `appCache` inside `init()`; the only consumer was `queries.InitCache(...)` in the same function. |
+
+**Gate results:** `go build`, `go vet`, and `go test ./...` all clean after deletion; residual-reference greps return zero hits (only the legitimate `structs.CalendarDay` remains). No runtime behavior change — every deleted item was unreachable or write-only. One incidental improvement: `services/filesService.go` was one of the 6 unformatted files in item D; its removal leaves 5.
 
 ---
 
@@ -242,7 +254,7 @@ Work identified during implementation review and follow-up discussion that wasn'
 ### D · Housekeeping 🟡 Partially started
 
 - ✅ `.DS_Store` / `public/.DS_Store` untracked and ignored (`fa5bf4c`).
-- ⬜ **gofmt gate:** 6 files are not gofmt-clean as of Dec 9 — `handlers/gear.go`, `initializers/connectToDb.go`, `models/GearItem.go`, `queries/classSessionQueries.go`, `queries/gearItemQueries.go`, `services/filesService.go` (the last is deleted by candidate 7 anyway). Decide: fix-then-gate, or skip.
+- ⬜ **gofmt gate:** still 6 files not gofmt-clean as of Dec 9 — `handlers/gear.go`, `initializers/connectToDb.go`, `models/GearItem.go`, `queries/classSessionQueries.go`, `queries/gearItemQueries.go`, plus `handlers/auth_test.go` (added after the original review; `services/filesService.go` dropped off this list when candidate 7 deleted it). Decide: fix-then-gate, or skip.
 - ⬜ **`-race` in CI tests:** AGENTS.md documents `go test ./... -race` as the standard command; the suite is tiny so cost is negligible. Undecided.
 - ⬜ **Ignored listen error:** `main.go:115` ignores `app.Listen`'s error return — a failed bind exits silently with no log. One-line fix.
 
@@ -265,8 +277,8 @@ Dependabot flagged 38 alerts at first scan (7 critical). Final state verified ag
 ## Suggested order from here
 
 1. ~~Triage the critical Dependabot alerts~~ ✅ Done via item F — nothing critical remains open.
-2. **Candidate 7** — next cheapest win: ~30 minutes of deletions (also clears one unformatted file).
-3. **Item B (`htmlRender` XSS audit)** — small scope, real security question.
+2. ~~Candidate 7~~ ✅ Done (Dec 9) — all five deleted (+ the orphaned `structs/Event.go`); one unformatted file cleared as a side effect.
+3. **Item B (`htmlRender` XSS audit)** — small scope, real security question. Next up.
 4. **Candidate 5 remainder + item C** — migration/seeding split next time schema work comes up.
 5. **Candidates 3/4** when touching calendar or event code for other reasons.
 6. **Candidate 1** strategically, domain by domain — after the testing-strategy decision (item E) is recorded.
