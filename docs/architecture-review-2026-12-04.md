@@ -250,20 +250,22 @@ Work identified during implementation review and follow-up discussion that wasn'
 
 The passwordreset tests proved in-memory SQLite (`glebarez/sqlite`) through **real query code** works well here, sidestepping fake-adapter drift (fakes passing tests while production SQL breaks). Standardize on test-DB before candidate 1 proceeds — it makes the database seam smaller ("move DB access behind interfaces for testability") rather than "build fake adapters per domain."
 
-### F · Dependency vulnerability triage 🟡 In progress
+### F · Dependency vulnerability triage ✅ Done (Dec 9)
 
-Dependabot flagged 38 alerts at first scan (7 critical). Progress:
+Dependabot flagged 38 alerts at first scan (7 critical). Final state verified against the live alert API:
 
-- ✅ **Go production deps fixed** (`4470ed6`): `golang.org/x/crypto` v0.45.0 → v0.60.0 (2 critical + 3 medium), `github.com/klauspost/compress` → v1.20.5 (1 high). Tests pass, vet clean.
-- ✅ **npm reduced from 32 alerts to 2 moderate** via `npm audit fix` within current majors. The remaining 2 (`glob`, `minimatch`) need breaking major bumps; accepted as dev-only build tools that never ship to production. CSS build verified after updates.
-- ⬜ **Dependabot re-scan shows ~30 open alerts (3 critical, 14 high)** — the count shifted after dependency updates surfaced advisories elsewhere in the tree. Triage the criticals: check whether each is reachable from actual usage; update or dismiss with reason.
+- ✅ **Criticals closed** — zero remain. The x/crypto series and `cross-spawn` advisories auto-resolved as *fixed* when `4470ed6`/`fa5bf4c` landed on main. (An earlier note here claimed "~30 open alerts, 3 critical" after a re-scan; that count never matched the current tree.)
+- ✅ **Go deps bumped to patched versions** — `github.com/gofiber/fiber/v2` v2.52.12 → v2.52.14 and `github.com/jackc/pgx/v5` v5.9.0 → v5.9.2 (indirect, via GORM's postgres driver). Both bump-only patches; build/vet/`-race` tests clean.
+  - Reachability check before acting: zero calls to `AutoFormat`/`Format`/`BalancerForward` in the codebase, and GitHub's reachability analysis independently marks both fiber advisories *disabled*. No raw SQL (`.Raw(`/`.Exec(`) or dollar-quoted literals anywhere — pgx alert #33 is defense-in-depth here; all queries are GORM-parameterized.
+  - Alerts close automatically once the bumps land on main.
+- ✅ **npm alerts resolved by removal, not a major bump** — `glob` and `minimatch` were declared in `package.json` but used nowhere (no imports, no npm scripts exist; CSS build is plain `npx tailwindcss`). All four remaining moderate advisories required breaking majors (glob → 13+, minimatch → 11+). Removed both deps instead: `npm audit` now reports 0 vulnerabilities and the lockfile carries no copies of either package. Supersedes the earlier "accepted as dev-only build tools" note — they were dead weight, not tools in use.
 
 ---
 
 ## Suggested order from here
 
-1. **Triage the 3 critical Dependabot alerts** (item F) — most urgent open security work.
-2. **Candidate 7** — still the cheapest win; ~30 minutes of deletions (also clears one unformatted file).
+1. ~~Triage the critical Dependabot alerts~~ ✅ Done via item F — nothing critical remains open.
+2. **Candidate 7** — next cheapest win: ~30 minutes of deletions (also clears one unformatted file).
 3. **Item B (`htmlRender` XSS audit)** — small scope, real security question.
 4. **Candidate 5 remainder + item C** — migration/seeding split next time schema work comes up.
 5. **Candidates 3/4** when touching calendar or event code for other reasons.
