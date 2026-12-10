@@ -2,11 +2,11 @@ package handlers
 
 import (
 	"log"
-	"strconv"
 	"shinkyuShotokan/models"
 	"shinkyuShotokan/queries"
 	"shinkyuShotokan/structs"
 	"shinkyuShotokan/utils"
+	"strconv"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -41,7 +41,7 @@ func AddGearItem(c *fiber.Ctx) error {
 	var body struct {
 		Name        string
 		Link        string
-		ShopName   string
+		ShopName    string
 		Description string
 	}
 
@@ -53,7 +53,7 @@ func AddGearItem(c *fiber.Ctx) error {
 	item := models.GearItem{
 		Name:        body.Name,
 		Link:        body.Link,
-		ShopName:   body.ShopName,
+		ShopName:    body.ShopName,
 		Description: body.Description,
 	}
 	result := queries.CreateGearItem(&item)
@@ -81,7 +81,7 @@ func GearItemRow(c *fiber.Ctx) error {
 			user = &u
 		}
 	}
-return c.Render("gear_item_id", fiber.Map{"Item": item, "user": user})
+	return c.Render("gear_item_id", fiber.Map{"Item": item, "user": user})
 }
 
 func GearItemDisplay(c *fiber.Ctx) error {
@@ -110,10 +110,10 @@ func EditGearItemPut(c *fiber.Ctx) error {
 	id := c.Params("id")
 	item := queries.GetGearItemById(parseUint(id))
 
-var body struct {
+	var body struct {
 		Name        string
 		Link        string
-		ShopName   string
+		ShopName    string
 		Description string
 	}
 

@@ -23,8 +23,8 @@ func ConnectToDb() {
 	dsn := fmt.Sprintf("host=%s user=%s password=%s dbname=%s port=%s sslmode=disable TimeZone=America/Los_Angeles", dbHost, dbUserName, dbPassword, dbName, dbPort)
 
 	DB, err = gorm.Open(postgres.Open(dsn), &gorm.Config{})
-	
-	if (err != nil) {
+
+	if err != nil {
 		log.Fatal("Failed to connect to db", err)
 	}
 }
