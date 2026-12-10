@@ -110,5 +110,7 @@ func main() {
 
 	//Start App
 	//log.Fatal(http.ListenAndServe(":8000", nil))
-	app.Listen(":" + os.Getenv("PORT"))
+	if err := app.Listen(":" + os.Getenv("PORT")); err != nil {
+		log.Fatalf("failed to listen on :%s: %v", os.Getenv("PORT"), err)
+	}
 }
